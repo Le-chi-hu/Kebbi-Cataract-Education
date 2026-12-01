@@ -91,9 +91,6 @@ void ThreadStateControl::run()
                 if( s == "AccumulateConversation" )
                 {
                     //Do not clear the message history when entering this state.
-                    //Use m_iPreviousStateIndex (the state we actually just came from) instead of
-                    //m_iStateIndex-1: once branches exist, the previous state is not necessarily
-                    //"this index minus one" anymore.
                     if( m_iPreviousStateIndex >= 0 )
                     {
                         mStates[m_iStateIndex].message_history = mStates[m_iPreviousStateIndex].message_history;
@@ -243,9 +240,7 @@ void ThreadStateControl::run()
 
                         mStates[m_iStateIndex].message_history.push_back("User: "+WhisperResult.sOutput);
 
-                        //---- Branching: if this state defines "Branches" in JSON, decide the
-                        //     destination based on which keyword group matched the patient's answer.
-                        //     States without a "Branches" array are completely unaffected. ----
+                        // Branch
                         if( mStates[m_iStateIndex].v_Branches.size() > 0)
                         {
                             bool bBranchMatched = false;
@@ -257,6 +252,15 @@ void ThreadStateControl::run()
                                     {
                                         mStates[m_iStateIndex].iNextStateIndexOverride = branch.iTargetStateIndex;
                                         bBranchMatched = true;
+                                        if( branch.iTargetStateIndex == mStates[m_iStateIndex].iWrongAnswerStateIndex )
+                                        {
+                                        	msuWrongMessage = "沒關係";
+                                        }
+                                        else
+                                        {
+                                        	msuWrongMessage = "很可惜答錯了";
+                                        }
+
                                         break;
                                     }
                                 }
@@ -266,16 +270,13 @@ void ThreadStateControl::run()
                             if( !bBranchMatched && mStates[m_iStateIndex].iWrongAnswerStateIndex != -1)
                             {
                                 mStates[m_iStateIndex].iNextStateIndexOverride = mStates[m_iStateIndex].iWrongAnswerStateIndex;
+                                msuWrongMessage = "很可惜答錯了";
                             }
-
-                            //debug
                             cout << "Branch decision for state " << m_iStateIndex << ": next -> "
                                  << (mStates[m_iStateIndex].iNextStateIndexOverride != -1 ?
                                      mStates[m_iStateIndex].iNextStateIndexOverride : mStates[m_iStateIndex].iNextStateIndex)
                                  << (bBranchMatched ? " (matched)" : " (no match / wrong-answer fallback)") << endl;
 
-                            //Once the answer has been checked against the branch conditions, the
-                            //robot has enough information to move on.
                             mbReadyToChangeState = true;
                         }
 
@@ -350,12 +351,10 @@ void ThreadStateControl::run()
             //Check if the time exceed the state limit
             if(current_time - mStates[m_iStateIndex].m_Start_time > mStates[m_iStateIndex].m_secDurationLimit)
             {
-                //This is the safety net: without setting mbOldStateComplete here too, a state
-                //that never receives a matching keyword (e.g. total silence) would wait forever --
-                //mbReadyToChangeState alone is not enough to trigger a transition.
+                
                 if( mStates[m_iStateIndex].v_Branches.size() > 0 && mStates[m_iStateIndex].iNextStateIndexOverride == -1 && mStates[m_iStateIndex].iWrongAnswerStateIndex != -1)
                 {
-                    //A quiz question that timed out with no answer at all -- treat it the same as a wrong answer.
+                    //A question that times out and has no answers will be considered an incorrect answer.
                     mStates[m_iStateIndex].iNextStateIndexOverride = mStates[m_iStateIndex].iWrongAnswerStateIndex;
                     cout << "State " << m_iStateIndex << " timed out with no answer -> routing to wrong-answer state " << mStates[m_iStateIndex].iWrongAnswerStateIndex << endl;
                 }
@@ -457,7 +456,7 @@ string ThreadStateControl::GetPatientName(string input_sentence){
                     "規則：1.只回傳姓名 2.不要有任何標點或解釋。"
                     "句子：\"" + input_sentence + "\"";    
     // 呼叫 Ollama
-    string ModelName = "gemma3:1b";
+    string ModelName = "gemma3:4b";
     string name = ollama::generate(ModelName, prompt, options);
 
     // 去除 LLM 可能誤加的空白或換行
@@ -497,6 +496,19 @@ string ThreadStateControl::ReplaceVariables(string sentence)
     {
         result.replace(result.find("{PatientName}"), string("{PatientName}").length(), msPatientName);
     }
+    
+    if( result.find("{Praise}") != string::npos)
+    {
+        result.replace(result.find("{Praise}"), string("{Praise}").length(), msPraiseMessage);
+    }
+    
+    if( result.find("{uWrong}") != string::npos)
+    {
+    	result.replace(result.find("{uWrong}"), string("{uWrong}").length(), msuWrongMessage);
+    }
+
+
+
 
     if( result.find("{PatientTitle}") != string::npos)
     {

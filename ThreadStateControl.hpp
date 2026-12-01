@@ -15,13 +15,7 @@
 
 using namespace std;
 
-//------------------------------------------------------------------
-// BranchCondition: one entry in a State's optional "Branches" list in JSON.
-// If the patient's spoken answer contains ANY keyword in v_str_Keywords,
-// the state machine jumps to iTargetStateIndex instead of the state's
-// normal iNextStateIndex.
-// Branches are checked in array order; the FIRST matching branch wins.
-//------------------------------------------------------------------
+
 struct BranchCondition
 {
     vector<string> v_str_Keywords;
@@ -80,11 +74,7 @@ struct State
     string sImageFileName;
 };
 
-//Custom from_json/to_json (instead of NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE) so that
-//"Branches" and "WrongAnswerStateIndex" can be OPTIONAL. NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE
-//uses j.at(...) internally for every listed field, which would throw and abort loading
-//for any existing state JSON that doesn't have these two new keys. j.value(key, default)
-//below means old JSON files keep working with zero edits.
+
 inline void from_json(const nlohmann::json& j, State& s)
 {
     j.at("iStateIndex").get_to(s.iStateIndex);
@@ -189,6 +179,8 @@ protected:
 
     string msPatientName = ""; //default name is "patient"
     string msPatientTitle = ""; //先生 or 小姐, default is empty string. It is determined by the LLM result of patient name. If the patient name ends with "先生", then the title is "先生". If the patient name ends with "小姐", then the title is "小姐". Otherwise, the title is "".
+    string msPraiseMessage = "太好了，你答對了！";
+    string msuWrongMessage = "很可惜答錯了";
     string GetPatientName(string input_sentence);
 };
 
